@@ -1,50 +1,124 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useRef, useState, useEffect } from "react"
+import { usePlayer } from "@/context/PlayerContext"
 
 export default function Reproducir() {
 
-    const audioRef = useRef(null)
-    const [playing, setPlaying] = useState(false)
+  const { currentSong, songs, setCurrentSong } = usePlayer()
 
-    const togglePlay = () => {
+  const audioRef = useRef(null)
+  const initializedRef = useRef(false)
 
-        if (!audioRef.current) return
+  const [playing, setPlaying] = useState(false)
+  const [currentIndex, setCurrentIndex] = useState(0)
 
-        if (playing) {
-            audioRef.current.pause()
-        } else {
-            audioRef.current.play()
-        }
+  // índice
+  useEffect(() => {
+    if (!currentSong || !songs) return
 
-        setPlaying(!playing)
+    const index = songs.findIndex(s => s.id === currentSong.id)
+    setCurrentIndex(index)
+  }, [currentSong, songs])
 
+  // CONTROL ANTI DOBLE EJECUCIÓN
+  useEffect(() => {
+    if (!currentSong?.file || !audioRef.current) return
+
+    const audio = audioRef.current
+
+
+    if (initializedRef.current && audio.src.includes(currentSong.file)) {
+      return
     }
 
-    return (
+    initializedRef.current = true
 
-        <div className="fixed bottom-0 w-460 bg-[#121216] text-white px-10 py-4 flex items-center justify-around">
+    audio.pause()
+    audio.src = currentSong.file
+    audio.load()
 
-            <div>
-                <p className="font-semibold">Canción</p>
-                <p className="text-gray-400 text-sm">Artista</p>
-            </div>
+    audio.play()
+      .then(() => setPlaying(true))
+      .catch(() => setPlaying(false))
 
+  }, [currentSong])
 
-            <button
-                onClick={togglePlay}
-                className="bg-[#AD47FF] hover:bg-[#BB73FF] px-6 py-2 rounded-[10] font-semibold transition"
-            >
-                {playing ? "Pausar" : "Reproducir"}
-            </button>
+  // cleanup
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause()
+      }
+    }
+  }, [])
 
-            <audio
-                ref={audioRef}
-                src="/canciones/prueba.mp3"
-            />
+  // next
+  const playNext = () => {
+    if (!songs || songs.length === 0) return
 
-        </div>
+    const nextIndex = currentIndex + 1
 
-    )
+    if (nextIndex < songs.length) {
+      const nextSong = songs[nextIndex]
 
+      setCurrentSong({
+        ...nextSong,
+        file: nextSong.audio_url,
+        artist: currentSong?.artist
+      })
+    }
+  }
+
+  const handleEnded = () => {
+    playNext()
+  }
+
+  // toggle correcto
+  const togglePlay = () => {
+    if (!audioRef.current) return
+
+    if (audioRef.current.paused) {
+      audioRef.current.play()
+      setPlaying(true)
+    } else {
+      audioRef.current.pause()
+      setPlaying(false)
+    }
+  }
+
+  return (
+    <div className="fixed bottom-0 left-0 w-full bg-[#121216] text-white px-4 py-3 md:px-10 md:py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-0 border-t border-gray-800">
+
+      <div>
+        <p className="font-semibold text-sm md:text-base">
+          {currentSong?.title || "Selecciona una canción"}
+        </p>
+        <p className="text-gray-400 text-xs md:text-sm">
+          {currentSong?.artist || ""}
+        </p>
+      </div>
+
+      <div className="flex items-center justify-between md:justify-end gap-2 md:gap-4">
+        <button
+          onClick={togglePlay}
+          className="bg-[#AD47FF] w-full md:w-auto px-0 md:px-4 py-2 rounded text-sm"
+        >
+          {playing ? "Pause" : "Play"}
+        </button>
+
+        <button
+          onClick={playNext}
+          className="bg-gray-700 w-full md:w-auto px-0 md:px-4 py-2 rounded text-sm"
+        >
+          Next
+        </button>
+      </div>
+
+      <audio
+        ref={audioRef}
+        onEnded={handleEnded}
+      />
+    </div>
+  )
 }
